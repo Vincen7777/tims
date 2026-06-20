@@ -1,0 +1,196 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String    @id @default(uuid()) @db.Uuid
+  username  String    @unique @db.VarChar(50)
+  email     String    @unique @db.VarChar(255)
+  password  String    @db.VarChar(255)
+  nama      String    @db.VarChar(255)
+  role      Role      @default(VIEWER)
+  is_active Boolean   @default(true) @map("is_active")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  flags     Rekonsiliasi[] @relation("FlaggedBy")
+  uploads   UploadBatch[]  @relation("UploadedBy")
+
+  @@map("users")
+}
+
+enum Role {
+  SYSTEM_ADMIN
+  TAX_MANAGER
+  TAX_ADMIN
+  CONTROLLER
+  VIEWER
+}
+
+model UploadBatch {
+  id         String    @id @default(uuid()) @db.Uuid
+  nama       String    @db.VarChar(255)
+  tipe       UploadType
+  status     BatchStatus @default(PARSING)
+  fileName   String?   @map("file_name") @db.VarChar(500)
+  filePath   String?   @map("file_path") @db.VarChar(1000)
+  fileSize   Int?      @map("file_size")
+  rowCount   Int?      @map("row_count")
+  errorLog   Json?     @map("error_log")
+  uploadedBy String    @map("uploaded_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  uploader          User               @relation("UploadedBy", fields: [uploadedBy], references: [id])
+  fakturInternal    FakturInternal[]
+  fakturCoretax     FakturCoretax[]
+
+  @@map("upload_batches")
+}
+
+enum UploadType {
+  INTERNAL
+  CORETAX
+  BOTH
+}
+
+enum BatchStatus {
+  PARSING
+  VALIDATING
+  SAVING
+  RECONCILING
+  DONE
+  ERROR
+}
+
+model FakturInternal {
+  id            String    @id @default(uuid()) @db.Uuid
+  tanggal       DateTime  @map("tanggal") @db.Date
+  noFaktur      String    @unique @map("no_faktur") @db.VarChar(30)
+  namaCustomer  String    @map("nama_customer") @db.VarChar(255)
+  npwp          String    @db.VarChar(25)
+  barang        String?   @db.Text
+  qty           Decimal?  @db.Decimal(15, 2)
+  hargaDpp      Decimal?  @map("harga_dpp") @db.Decimal(18, 2)
+  nominalDpp    Decimal?  @map("nominal_dpp") @db.Decimal(18, 2)
+  dpp           Decimal   @db.Decimal(18, 2)
+  ppn           Decimal   @db.Decimal(18, 2)
+  dppPpn        Decimal   @map("dpp_ppn") @db.Decimal(18, 2)
+  notaJual      String?   @map("nota_jual") @db.VarChar(50)
+  status        FakturStatus
+  isUangMuka    Boolean   @default(false) @map("is_uang_muka")
+  sisaUangMuka  Decimal?  @map("sisa_uang_muka") @db.Decimal(18, 2)
+  notaUangMuka  String?   @map("nota_uang_muka") @db.VarChar(50)
+  dipotongDp    Decimal?  @map("dipotong_dp") @db.Decimal(18, 2)
+  isRetur       Boolean   @default(false) @map("is_retur")
+  notaAsal      String?   @map("nota_asal") @db.VarChar(50)
+  isDeleted     Boolean   @default(false) @map("is_deleted")
+  uploadBatchId String    @map("upload_batch_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  uploadBatch   UploadBatch       @relation(fields: [uploadBatchId], references: [id])
+  rekonsiliasi  Rekonsiliasi[]
+
+  @@map("faktur_internal")
+}
+
+enum FakturStatus {
+  KELUARAN
+  MASUKAN
+}
+
+model FakturCoretax {
+  id            String    @id @default(uuid()) @db.Uuid
+  noFaktur      String    @unique @map("no_faktur") @db.VarChar(30)
+  tanggal       String?   @map("tanggal") @db.VarChar(20)
+  referensi     String?   @db.VarChar(50)
+  penjual       String?   @db.VarChar(255)
+  npwpPenjual   String?   @map("npwp_penjual") @db.VarChar(25)
+  pembeli       String?   @db.VarChar(255)
+  npwpPembeli   String?   @map("npwp_pembeli") @db.VarChar(25)
+  status        String?   @db.VarChar(20)
+  namaBarang    String?   @map("nama_barang") @db.Text
+  hargaSatuan   Decimal?  @map("harga_satuan") @db.Decimal(18, 2)
+  qty           Decimal?  @db.Decimal(15, 2)
+  potongan      Decimal?  @db.Decimal(18, 2)
+  subtotal      Decimal?  @db.Decimal(18, 2)
+  ppn11         Decimal?  @map("ppn_11") @db.Decimal(18, 2)
+  totalDppPpn   Decimal?  @map("total_dpp_ppn") @db.Decimal(18, 2)
+  isDeleted     Boolean   @default(false) @map("is_deleted")
+  uploadBatchId String    @map("upload_batch_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  uploadBatch   UploadBatch       @relation(fields: [uploadBatchId], references: [id])
+  rekonsiliasi  Rekonsiliasi[]
+
+  @@map("faktur_coretax")
+}
+
+model Rekonsiliasi {
+  id                 String              @id @default(uuid()) @db.Uuid
+  noFaktur           String              @unique @map("no_faktur") @db.VarChar(30)
+  internalId         String?             @map("internal_id") @db.Uuid
+  coretaxId          String?             @map("coretax_id") @db.Uuid
+  statusRekonsiliasi StatusRekonsiliasi  @map("status_rekonsiliasi")
+  selisihDpp         Decimal?            @map("selisih_dpp") @db.Decimal(18, 2)
+  selisihPpn         Decimal?            @map("selisih_ppn") @db.Decimal(18, 2)
+  selisihTotal       Decimal?            @map("selisih_total") @db.Decimal(18, 2)
+  catatan            String?             @db.Text
+  flaggedBy          String?             @map("flagged_by") @db.Uuid
+  flaggedAt          DateTime?           @map("flagged_at")
+  resolvedAt         DateTime?           @map("resolved_at")
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @updatedAt @map("updated_at")
+
+  internal FakturInternal? @relation(fields: [internalId], references: [id])
+  coretax  FakturCoretax?  @relation(fields: [coretaxId], references: [id])
+  flagger  User?           @relation("FlaggedBy", fields: [flaggedBy], references: [id])
+  timeline TimelineLog[]
+
+  @@index([noFaktur])
+  @@index([statusRekonsiliasi])
+  @@index([createdAt])
+  @@map("rekonsiliasi")
+}
+
+enum StatusRekonsiliasi {
+  MATCH
+  SELISIH_DPP
+  SELISIH_PPN
+  SELISIH_KEDUANYA
+  HANYA_INTERNAL
+  HANYA_CORETAX
+}
+
+model TimelineLog {
+  id              String           @id @default(uuid()) @db.Uuid
+  rekonsiliasiId  String           @map("rekonsiliasi_id") @db.Uuid
+  noFaktur        String           @map("no_faktur") @db.VarChar(30)
+  eventType       TimelineEventType @map("event_type")
+  deskripsi       String?          @db.Text
+  metadata        Json?
+  createdAt       DateTime         @default(now()) @map("created_at")
+
+  rekonsiliasi    Rekonsiliasi     @relation(fields: [rekonsiliasiId], references: [id])
+
+  @@index([noFaktur])
+  @@index([createdAt])
+  @@map("timeline_logs")
+}
+
+enum TimelineEventType {
+  FAKTUR_DIUPLOAD_INTERNAL
+  FAKTUR_DIUPLOAD_CORETAX
+  REKONSILIASI_DILAKUKAN
+  SELISIH_TERDETEKSI
+  FAKTUR_DIFLAG
+  CATATAN_DITAMBAHKAN
+  REKONSILIASI_DIRESOLVE
+  DATA_DIUPDATE
+}
